@@ -1,0 +1,12 @@
+# North opens 1S, East overcalls 2H, South raises to 2S.
+N KQT987.AT2.K4.A5
+len S S 3 13      # South has spade support
+hcp S 6 10
+len E H 5 13      # East has a heart suit
+hcp E 11 15
+samples 300
+seed 42
+contract 4S N
+contract 3NT N
+contract 6S N
+contract 5H E

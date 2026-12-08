@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hand evaluator</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f4f2;
+  --surface-1: #ffffff;
+  --surface-2: #f7f7f7;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --border: #e2e2e2;
+  --grid: #e8e8e8;
+  --series-1: #257de0;
+  --muted-mark: #cfcfcf;
+  --accent: #257de0;
+  --accent-text: #1b64be;
+  --critical: #dc3c3d;
+  --critical-text: #b42324;
+  --suit-red: #c4302b;
+  --focus-ring: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #111111;
+    --surface-1: #191919;
+    --surface-2: #222222;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --border: #303030;
+    --grid: #2c2c2c;
+    --series-1: #338ced;
+    --muted-mark: #474747;
+    --accent: #338ced;
+    --accent-text: #84b9f3;
+    --critical: #dc3c3d;
+    --critical-text: #f07273;
+    --suit-red: #ff6e66;
+    --focus-ring: #338ced;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 14px 20px 4px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+header .sub { color: var(--text-secondary); font-size: 13px; }
+.app { display: grid; grid-template-columns: minmax(440px, 520px) minmax(0, 1fr); gap: 16px; padding: 12px 20px 28px; }
+@media (max-width: 1050px) { .app { grid-template-columns: 1fr; } }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.card h2 .hint { font-weight: 400; color: var(--text-secondary); font-size: 12px; margin-left: auto; }
+.muted { color: var(--text-secondary); }
+.small { font-size: 12px; }
+.err { color: var(--critical-text); }
+input, select, button { font: inherit; color: inherit; }
+input[type=text], input[type=number], select {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; min-width: 0; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+input.bad { border-color: var(--critical); }
+button { border: 1px solid var(--border); background: var(--surface-2); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--text-secondary); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary:disabled { opacity: .45; cursor: default; }
+button.ghost { background: none; border-color: transparent; padding: 2px 6px; }
+.s-red { color: var(--suit-red); }
+
+/* hands */
+.compass { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto auto auto; gap: 8px; }
+.hand { border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px; background: var(--surface-1); }
+.hand.full { border-color: var(--series-1); }
+.hand .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.hand .name { font-weight: 600; }
+.hand .badge { font-size: 11.5px; color: var(--text-secondary); }
+.hand .row { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.hand .sym { width: 14px; text-align: center; }
+.hand input { width: 100%; font-family: ui-monospace, Consolas, monospace; letter-spacing: .5px; padding: 2px 6px; }
+.compass .N { grid-column: 2; grid-row: 1; } .compass .W { grid-column: 1; grid-row: 2; }
+.compass .E { grid-column: 3; grid-row: 2; } .compass .S { grid-column: 2; grid-row: 3; }
+.compass .mid { grid-column: 2; grid-row: 2; display: flex; align-items: center; justify-content: center;
+  text-align: center; font-size: 12px; color: var(--text-secondary); padding: 6px; }
+
+/* constraints */
+table.cons { border-collapse: collapse; width: 100%; }
+table.cons th { font-weight: 500; font-size: 12.5px; color: var(--text-secondary); padding: 2px 4px; text-align: center; }
+table.cons th:first-child { text-align: left; }
+table.cons td { padding: 2px 3px; }
+table.cons td input { width: 100%; text-align: center; padding: 3px 4px; }
+table.cons tr.fixed td input { opacity: .4; }
+#feas { margin-top: 8px; font-size: 12.5px; min-height: 1.4em; }
+
+/* settings */
+.settings { display: grid; grid-template-columns: auto 1fr; gap: 7px 10px; align-items: center; }
+.settings label { color: var(--text-secondary); font-size: 13px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chk { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; cursor: pointer; user-select: none; }
+.chk input { margin: 0; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+
+/* status */
+.progress { height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; margin: 6px 0 8px; }
+.progress > div { height: 100%; width: 0; background: var(--series-1); border-radius: 3px; transition: width .4s; }
+#statusText { font-size: 13px; }
+#statusInfo { font-size: 12px; color: var(--text-secondary); margin-top: 3px; }
+
+/* contracts */
+.contract-add { display: flex; gap: 6px; margin-bottom: 10px; }
+.contract-add input { width: 150px; }
+.clist { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.ct { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; position: relative; }
+.ct.sel { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); }
+.ct .nm { font-weight: 600; }
+.ct .p { font-size: 22px; font-weight: 600; margin-top: 2px; }
+.ct .ci, .ct .dn { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ct .x { position: absolute; top: 3px; right: 4px; }
+
+/* heatmap */
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg button { border: none; border-radius: 0; background: none; padding: 3px 10px; border-right: 1px solid var(--border); }
+.seg button:last-child { border-right: none; }
+.seg button.on { background: var(--series-1); color: #fff; }
+table.heat { border-collapse: separate; border-spacing: 2px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+table.heat th { font-weight: 500; color: var(--text-secondary); font-size: 15px; padding: 2px 6px; }
+table.heat td { width: 68px; height: 30px; text-align: center; border-radius: 4px; cursor: pointer; font-size: 13px; }
+table.heat td.focus { outline: 2px solid var(--text-primary); outline-offset: -2px; }
+.scale { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+.scale .bar { width: 160px; height: 8px; border-radius: 4px; }
+
+/* expected tricks */
+table.exp { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.exp th { font-weight: 500; color: var(--text-secondary); font-size: 12.5px; text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+table.exp th:first-child, table.exp td:first-child { text-align: left; }
+table.exp td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+table.exp td .se { color: var(--text-secondary); font-size: 11.5px; margin-left: 3px; }
+
+/* histogram */
+#hist svg { width: 100%; height: auto; display: block; }
+#hist .lbl { fill: var(--text-secondary); font-size: 11px; }
+#hist .lblp { fill: var(--text-primary); font-size: 12px; }
+#histStats { font-size: 13px; margin-top: 6px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; margin-top: 8px; }
+table.dist { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12.5px; margin-top: 6px; }
+table.dist td, table.dist th { padding: 2px 8px; text-align: right; border-bottom: 1px solid var(--grid); }
+
+#tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; box-shadow: 0 4px 14px rgba(0,0,0,.18);
+  display: none; z-index: 10; max-width: 280px; font-variant-numeric: tabular-nums; }
+.empty { color: var(--text-secondary); font-size: 13px; padding: 14px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hand evaluator</h1>
+  <span class="sub">Double-dummy Monte Carlo · deals drawn uniformly from those that meet your constraints</span>
+</header>
+<div class="app">
+  <div class="col">
+    <section class="card">
+      <h2>Hands <span class="hint">type ranks per suit (AKQJT98…); paste S.H.D.C into ♠</span></h2>
+      <div class="compass" id="compass"></div>
+    </section>
+    <section class="card">
+      <h2>Constraints <span class="hint">5+ · 0-2 · 4 · 11-15 · blank = any</span></h2>
+      <table class="cons" id="cons"></table>
+      <div id="feas"></div>
+    </section>
+    <section class="card">
+      <h2>Run</h2>
+      <div class="settings">
+        <label for="samples">Deals</label>
+        <div class="chips"><input type="number" id="samples" value="1000" min="1" step="100" style="width:100px"><span class="muted small" id="eta"></span></div>
+        <label>Strains</label>
+        <div class="chips" id="strains"></div>
+        <label for="sampler">Sampler</label>
+        <div class="chips"><select id="sampler"><option value="exact">exact (DP, no rejection)</option><option value="reject">rejection</option></select></div>
+        <label for="threads">Threads</label>
+        <div class="chips"><input type="number" id="threads" value="0" min="0" style="width:70px"><span class="muted small">0 = all</span></div>
+        <label for="seed">Seed</label>
+        <div class="chips"><input type="text" id="seed" placeholder="random" style="width:120px"></div>
+        <label for="label">Label</label>
+        <div class="chips"><input type="text" id="label" placeholder="optional, shown in past runs" style="width:100%"></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="runBtn">Run</button>
+        <button id="stopBtn" disabled>Stop</button>
+        <label class="chk small"><input type="checkbox" id="saveDeals"> save deals</label>
+        <button class="ghost small" id="dlJob" title="Download the job file (for python handeval.py run job.txt)">job file ↓</button>
+        <select id="past" style="margin-left:auto;max-width:190px"><option value="">Past runs…</option></select>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Status</h2>
+      <div id="statusText" class="muted">Not run yet.</div>
+      <div class="progress"><div id="bar"></div></div>
+      <div id="statusInfo"></div>
+    </section>
+    <section class="card">
+      <h2>Contracts <span class="hint">probability of making; click one to see its trick distribution</span></h2>
+      <div class="contract-add">
+        <input type="text" id="ctIn" placeholder="e.g. 4S N, 3NT S, 6H NS">
+        <button id="ctAdd">Add</button>
+        <span class="err small" id="ctErr"></span>
+      </div>
+      <div class="clist" id="clist"></div>
+    </section>
+    <section class="card">
+      <h2 id="histTitle">Trick distribution</h2>
+      <div id="hist"><div class="empty">Results appear here while the run progresses.</div></div>
+      <div id="histStats"></div>
+      <details><summary>Show as table</summary><div id="histTable"></div></details>
+    </section>
+    <section class="card">
+      <h2>Make probability by contract <span class="hint">hover for the 95% interval · click to focus</span></h2>
+      <div class="seg" id="declSeg"></div>
+      <div id="heat"><div class="empty">No results yet.</div></div>
+    </section>
+    <section class="card">
+      <h2>Expected tricks <span class="hint">mean ± 95% interval</span></h2>
+      <div id="exp"><div class="empty">No results yet.</div></div>
+    </section>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const HANDS = ["N", "E", "S", "W"];
+const HNAME = { N: "North", E: "East", S: "South", W: "West", NS: "N/S best", EW: "E/W best" };
+const SUITS = ["S", "H", "D", "C"];
+const SYM = { S: "♠", H: "♥", D: "♦", C: "♣", N: "NT" };
+const RED = { H: true, D: true };
+const RANKS = "AKQJT98765432";
+const ENGINE_STRAINS = "SHDCN";
+const ENGINE_DECLS = ["N", "E", "S", "W", "NS", "EW"];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const symHtml = (s) => (s === "N" ? "NT" : `<span class="${RED[s] ? "s-red" : ""}">${SYM[s]}</span>`);
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("handeval." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("handeval." + k, JSON.stringify(v)); } catch {} },
+};
+
+const st = {
+  contracts: store.get("contracts", ["4S N", "3NT N", "6S N"]),
+  focus: null,             // {level, strain, decl}
+  heatDecl: store.get("heatDecl", "N"),
+  result: null, setup: null,
+  runId: null, timer: null, checkTimer: null,
+};
+
+// ------------------------------------------------------------------ inputs
+function buildForm() {
+  const cp = $("compass");
+  cp.innerHTML = "";
+  for (const h of HANDS) {
+    const div = document.createElement("div");
+    div.className = "hand " + h;
+    div.id = "hand" + h;
+    div.innerHTML = `<div class="top"><span class="name">${HNAME[h]}</span><span class="badge" id="badge${h}"></span></div>` +
+      SUITS.map((s) => `<div class="row"><span class="sym ${RED[s] ? "s-red" : ""}">${SYM[s]}</span>` +
+        `<input type="text" id="c${h}${s}" autocomplete="off" spellcheck="false" aria-label="${HNAME[h]} ${SYM[s]}"></div>`).join("");
+    cp.appendChild(div);
+  }
+  const mid = document.createElement("div");
+  mid.className = "mid";
+  mid.id = "mid";
+  cp.appendChild(mid);
+
+  const t = $("cons");
+  t.innerHTML = `<tr><th></th>${SUITS.map((s) => `<th>${symHtml(s)}</th>`).join("")}<th>HCP</th></tr>` +
+    HANDS.map((h) => `<tr id="crow${h}"><td>${HNAME[h]}</td>` +
+      SUITS.map((s) => `<td><input type="text" id="l${h}${s}" placeholder="any" aria-label="${HNAME[h]} ${SYM[s]} length"></td>`).join("") +
+      `<td><input type="text" id="p${h}" placeholder="any" aria-label="${HNAME[h]} HCP"></td></tr>`).join("");
+
+  $("strains").innerHTML = ["S", "H", "D", "C", "N"].map((s) =>
+    `<label class="chk"><input type="checkbox" id="st${s}" checked> ${symHtml(s)}</label>`).join("");
+
+  $("declSeg").innerHTML = ["N", "S", "E", "W", "NS", "EW"].map((d) =>
+    `<button data-d="${d}" class="${d === st.heatDecl ? "on" : ""}">${HNAME[d]}</button>`).join("");
+  $("declSeg").addEventListener("click", (e) => {
+    const d = e.target.dataset && e.target.dataset.d;
+    if (!d) return;
+    st.heatDecl = d;
+    store.set("heatDecl", d);
+    for (const b of $("declSeg").children) b.classList.toggle("on", b.dataset.d === d);
+    render();
+  });
+
+  document.querySelectorAll("#compass input").forEach((el) => {
+    el.addEventListener("input", onCardInput);
+    el.addEventListener("blur", () => { el.value = normSuit(el.value); onChange(); });
+  });
+  document.querySelectorAll("#cons input").forEach((el) => el.addEventListener("input", onChange));
+  ["samples", "sampler", "threads", "seed"].forEach((id) => $(id).addEventListener("input", onChange));
+  document.querySelectorAll("#strains input").forEach((el) => el.addEventListener("change", onChange));
+}
+
+function normSuit(v) {
+  let s = v.toUpperCase().replace(/10/g, "T").replace(/[^AKQJT2-9]/g, "");
+  return [...new Set(s)].sort((a, b) => RANKS.indexOf(a) - RANKS.indexOf(b)).join("");
+}
+
+function onCardInput(e) {
+  const el = e.target;
+  const v = el.value.trim();
+  if (v.includes(".")) {  // a whole hand pasted: S.H.D.C
+    const h = el.id[1];
+    const parts = v.replace(/^[NESW]:/i, "").split(".");
+    if (parts.length === 4) SUITS.forEach((s, i) => { $("c" + h + s).value = normSuit(parts[i].replace(/^-$/, "")); });
+  }
+  onChange();
+}
+
+function readHands() {
+  const hands = {}, errors = [];
+  const seen = {};
+  for (const h of HANDS) {
+    hands[h] = { suits: {}, n: 0, hcp: 0 };
+    for (const s of SUITS) {
+      const el = $("c" + h + s);
+      const raw = el.value.toUpperCase().replace(/10/g, "T").replace(/[\s-]/g, "");
+      let bad = /[^AKQJT2-9]/.test(raw) || new Set(raw).size !== raw.length;
+      const cards = normSuit(raw);
+      for (const c of cards) {
+        if (seen[s + c]) { bad = true; errors.push(`${SYM[s]}${c} is in two hands`); }
+        seen[s + c] = true;
+      }
+      el.classList.toggle("bad", bad);
+      hands[h].suits[s] = cards;
+      hands[h].n += cards.length;
+      hands[h].hcp += [...cards].reduce((a, c) => a + ({ A: 4, K: 3, Q: 2, J: 1 }[c] || 0), 0);
+    }
+    if (hands[h].n > 13) errors.push(`${HNAME[h]} has ${hands[h].n} cards`);
+  }
+  return { hands, errors };
+}
+
+function parseRange(v, max) {
+  v = v.trim().replace(/\s/g, "").replace(/[–—]/g, "-");
+  if (!v) return null;
+  let m;
+  if ((m = v.match(/^(\d+)\+$/))) return [+m[1], max];
+  if ((m = v.match(/^-(\d+)$/)) || (m = v.match(/^(\d+)-$/))) return [0, +m[1]];
+  if ((m = v.match(/^(\d+)-(\d+)$/))) return +m[1] <= +m[2] ? [+m[1], +m[2]] : "bad";
+  if ((m = v.match(/^(\d+)$/))) return [+m[1], +m[1]];
+  return "bad";
+}
+
+function readConstraints(hands) {
+  const out = [], errors = [];
+  for (const h of HANDS) {
+    const full = hands[h].n === 13;
+    $("crow" + h).classList.toggle("fixed", full);
+    for (const s of [...SUITS, "P"]) {
+      const el = s === "P" ? $("p" + h) : $("l" + h + s);
+      el.disabled = full;
+      if (full) { el.classList.remove("bad"); continue; }
+      const r = parseRange(el.value, s === "P" ? 40 : 13);
+      el.classList.toggle("bad", r === "bad");
+      if (r === "bad") { errors.push(`cannot read "${el.value}" for ${HNAME[h]}`); continue; }
+      if (r) out.push(s === "P" ? `hcp ${h} ${r[0]} ${r[1]}` : `len ${h} ${s} ${r[0]} ${r[1]}`);
+    }
+  }
+  return { lines: out, errors };
+}
+
+function buildJob() {
+  const { hands, errors } = readHands();
+  const c = readConstraints(hands);
+  const lines = ["# hand evaluator job"];
+  for (const h of HANDS) {
+    if (hands[h].n) lines.push(`${h} ${SUITS.map((s) => hands[h].suits[s] || "-").join(".")}`);
+  }
+  lines.push(...c.lines);
+  lines.push(`samples ${Math.max(1, parseInt($("samples").value) || 1000)}`);
+  const strains = ["S", "H", "D", "C", "N"].filter((s) => $("st" + s).checked).join("");
+  lines.push(`strains ${strains}`);
+  lines.push(`sampler ${$("sampler").value}`);
+  lines.push(`threads ${Math.max(0, parseInt($("threads").value) || 0)}`);
+  const seed = $("seed").value.trim();
+  if (/^\d+$/.test(seed)) lines.push(`seed ${seed}`);
+  for (const ct of st.contracts) lines.push(`# contract ${ct}`);
+  const errs = [...errors, ...c.errors];
+  if (!strains) errs.push("choose at least one strain");
+  return { text: lines.join("\n") + "\n", hands, errors: errs };
+}
+
+function updateBadges(hands) {
+  let full = 0;
+  for (const h of HANDS) {
+    const x = hands[h];
+    if (x.n === 13) full++;
+    $("hand" + h).classList.toggle("full", x.n === 13);
+    $("badge" + h).textContent = x.n === 0 ? "random" : x.n === 13 ? `${x.hcp} HCP` : `${x.n} known, ${13 - x.n} random`;
+  }
+  const known = HANDS.reduce((a, h) => a + hands[h].n, 0);
+  $("mid").innerHTML = `${known} cards known<br>${52 - known} dealt at random`;
+  return full;
+}
+
+function onChange() {
+  const job = buildJob();
+  updateBadges(job.hands);
+  const n = Math.max(1, parseInt($("samples").value) || 1000);
+  const rate = store.get("rate", null);
+  $("eta").textContent = rate ? `≈ ${fmtDur(n / rate)} at the last measured speed` : "";
+  saveForm();
+  clearTimeout(st.checkTimer);
+  if (job.errors.length) { $("feas").innerHTML = `<span class="err">${esc(job.errors[0])}</span>`; return; }
+  st.checkTimer = setTimeout(() => checkFeasible(job.text), 250);
+}
+
+async function checkFeasible(text) {
+  try {
+    const r = await (await fetch("/api/check", { method: "POST", body: JSON.stringify({ job: text }) })).json();
+    if (r.type === "error") { $("feas").innerHTML = `<span class="err">${esc(r.message)}</span>`; return; }
+    if (!r.feasible) { $("feas").innerHTML = `<span class="err">No deal satisfies these constraints${r.reason ? ": " + esc(r.reason) : ""}.</span>`; return; }
+    const p = r.probability;
+    const how = r.exact ? "exactly" : "estimated from 1,000,000 random deals";
+    const rare = p < 1e-5 && r.exact ? " · rare: the exact sampler handles this without rejection" : "";
+    $("feas").innerHTML = `<span class="muted">Constraints cover <b style="color:var(--text-primary)">${fmtProbSmall(p)}</b> of all deals (${how})${rare}.</span>`;
+  } catch (e) {
+    $("feas").innerHTML = `<span class="err">Cannot reach the local server.</span>`;
+  }
+}
+
+function saveForm() {
+  const v = {};
+  document.querySelectorAll("#compass input, #cons input, #samples, #sampler, #threads, #seed, #label").forEach((el) => { v[el.id] = el.value; });
+  document.querySelectorAll("#strains input, #saveDeals").forEach((el) => { v[el.id] = el.checked; });
+  store.set("form", v);
+}
+
+function loadForm(v) {
+  for (const [id, val] of Object.entries(v || {})) {
+    const el = $(id);
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = !!val; else el.value = val;
+  }
+}
+
+// Fill the form from a job file (used when opening a past run).
+function formFromJob(text) {
+  document.querySelectorAll("#compass input, #cons input").forEach((el) => { el.value = ""; });
+  const contracts = [];
+  for (let line of text.split("\n")) {
+    const cm = line.match(/^#\s*contract\s+(.+)$/i);
+    if (cm) { contracts.push(cm[1].trim()); continue; }
+    line = line.replace(/#.*/, "").trim();
+    if (!line) continue;
+    const t = line.split(/\s+/);
+    const k = t[0].toUpperCase();
+    if (HANDS.includes(k) && t[1]) {
+      t[1].split(".").forEach((x, i) => { if (i < 4) $("c" + k + SUITS[i]).value = x === "-" ? "" : x; });
+    } else if (k === "LEN") {
+      $("l" + t[1] + t[2]).value = rangeText(+t[3], +t[4], 13);
+    } else if (k === "HCP") {
+      $("p" + t[1]).value = rangeText(+t[2], +t[3], 40);
+    } else if (k === "SAMPLES") $("samples").value = t[1];
+    else if (k === "STRAINS") ["S", "H", "D", "C", "N"].forEach((s) => { $("st" + s).checked = t[1].includes(s); });
+    else if (k === "SAMPLER") $("sampler").value = t[1];
+    else if (k === "THREADS") $("threads").value = t[1];
+    else if (k === "SEED") $("seed").value = t[1];
+  }
+  if (contracts.length) { st.contracts = contracts; store.set("contracts", contracts); }
+}
+function rangeText(lo, hi, max) {
+  if (lo === hi) return String(lo);
+  if (hi >= max) return `${lo}+`;
+  return `${lo}-${hi}`;
+}
+
+// ------------------------------------------------------------------ running
+async function startRun() {
+  const job = buildJob();
+  if (job.errors.length) { $("statusText").innerHTML = `<span class="err">${esc(job.errors[0])}</span>`; return; }
+  const res = await fetch("/api/run", { method: "POST", body: JSON.stringify({ job: job.text, label: $("label").value, saveDeals: $("saveDeals").checked }) });
+  const r = await res.json();
+  if (!res.ok) { $("statusText").innerHTML = `<span class="err">${esc(r.error || "could not start")}</span>`; return; }
+  st.runId = r.id;
+  st.result = null; st.setup = null;
+  $("runBtn").disabled = true; $("stopBtn").disabled = false;
+  $("statusText").textContent = "Starting…";
+  render();
+  poll();
+}
+
+async function poll() {
+  clearTimeout(st.timer);
+  if (!st.runId) return;
+  let v;
+  try { v = await (await fetch("/api/run/" + st.runId)).json(); } catch { st.timer = setTimeout(poll, 1500); return; }
+  st.setup = v.setup || st.setup;
+  if (v.result) st.result = v.result;
+  const live = v.state === "running" || v.state === "stopping";
+  updateStatus(v);
+  render();
+  if (live) { st.timer = setTimeout(poll, 800); return; }
+  $("runBtn").disabled = false; $("stopBtn").disabled = true;
+  if (st.result && st.result.dd_s > 0) store.set("rate", st.result.done / st.result.elapsed);
+  refreshPast();
+}
+
+function updateStatus(v) {
+  const r = st.result, s = st.setup;
+  const state = v ? v.state : "saved";
+  let txt;
+  if (state === "error") txt = `<span class="err">Error: ${esc(v.error || "")}</span>`;
+  else if (!r) txt = state === "running" ? "Sampling and solving the first batch…" : "No results.";
+  else {
+    const rate = r.done / Math.max(r.elapsed, 1e-9);
+    const left = (r.samples - r.done) / Math.max(rate, 1e-9);
+    const head = { running: "Running", stopping: "Stopping", stopped: "Stopped", done: "Done", saved: "Saved run" }[state] || state;
+    txt = `<b>${head}</b> · ${r.done.toLocaleString()} / ${r.samples.toLocaleString()} deals · ${rate.toFixed(1)} deals/s` +
+      (state === "running" ? ` · about ${fmtDur(left)} left` : ` · ${fmtDur(r.elapsed)}`);
+  }
+  $("statusText").innerHTML = txt;
+  $("bar").style.width = r ? `${(100 * r.done) / r.samples}%` : "0";
+  const info = [];
+  if (s) {
+    info.push(`DDS ${s.dds}, ${s.threads} threads`);
+    info.push(`${s.sampler} sampler${s.probability !== undefined ? `, constraints cover ${fmtProbSmall(s.probability, false)} of deals` : ""}`);
+    info.push(`seed ${s.seed}`);
+  }
+  if (r) {
+    const tot = r.sample_s + r.dd_s;
+    info.push(`time in sampling ${fmtDur(r.sample_s)} (${(100 * r.sample_s / Math.max(tot, 1e-9)).toFixed(2)}%), double dummy ${fmtDur(r.dd_s)}`);
+    if (r.tries) info.push(`${r.tries.toLocaleString()} rejection tries`);
+  }
+  if (v && v.saved) info.push(`saved to ${v.saved}${v.dump ? ", deals in " + v.dump : ""}`);
+  $("statusInfo").textContent = info.join(" · ");
+}
+
+async function refreshPast() {
+  try {
+    const list = await (await fetch("/api/saved")).json();
+    $("past").innerHTML = `<option value="">Past runs…</option>` + list.map((x) => {
+      const d = x.name;
+      const when = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)} ${d.slice(9, 11)}:${d.slice(11, 13)}`;
+      return `<option value="${d}">${esc(when)} · ${x.done} deals${x.label ? " · " + esc(x.label) : ""}</option>`;
+    }).join("");
+  } catch {}
+}
+
+async function openPast(name) {
+  if (!name) return;
+  const d = await (await fetch("/api/saved/" + name)).json();
+  formFromJob(d.job || "");
+  $("label").value = d.label || "";
+  st.setup = d.setup; st.result = d.result; st.runId = null;
+  onChange();
+  updateStatus({ state: d.state || "saved", saved: "runs/" + name + ".json", dump: d.dump ? d.dump.replace(/^.*[\\/](runs[\\/])/, "$1") : null });
+  render();
+}
+
+// ------------------------------------------------------------------ stats
+function hrow(strain, decl) {
+  return st.result.hist[ENGINE_STRAINS.indexOf(strain)][ENGINE_DECLS.indexOf(decl)];
+}
+function solved(strain) { return st.result && hrow(strain, "N").some((c) => c > 0); }
+function mean(row, n) { return row.reduce((a, c, t) => a + c * t, 0) / n; }
+function se(row, n) {
+  const m = mean(row, n);
+  const v = row.reduce((a, c, t) => a + c * (t - m) * (t - m), 0) / Math.max(1, n - 1);
+  return Math.sqrt(v / n);
+}
+function pAtLeast(row, n, tricks) { let s = 0; for (let t = tricks; t <= 13; t++) s += row[t]; return s / n; }
+function wilson(p, n, z = 1.96) {
+  if (!n) return [0, 1];
+  const d = 1 + (z * z) / n, c = (p + (z * z) / (2 * n)) / d;
+  const h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+  return [Math.max(0, c - h), Math.min(1, c + h)];
+}
+const fmtPct = (p, d = 1) => `${(100 * p).toFixed(d)}%`;
+function fmtCell(p) {
+  if (p <= 0) return "0";
+  if (p >= 1) return "100";
+  if (p < 0.005) return "<1";
+  if (p > 0.995) return ">99";
+  return (100 * p).toFixed(0);
+}
+function fmtProbSmall(p, html = true) {
+  if (p >= 0.001) return fmtPct(p, p >= 0.1 ? 1 : 2);
+  if (p <= 0) return "0%";
+  const e = Math.floor(Math.log10(p)), m = (p / 10 ** e).toFixed(2);
+  return html ? `${m}×10<sup>${e}</sup>` : `${m}e${e}`;
+}
+function fmtDur(s) {
+  if (!isFinite(s)) return "–";
+  if (s < 1) return `${(s * 1000).toFixed(0)} ms`;
+  if (s < 90) return `${s.toFixed(s < 10 ? 1 : 0)} s`;
+  if (s < 5400) return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+  return `${(s / 3600).toFixed(1)} h`;
+}
+const contractName = (c) => `${c.level}${c.strain === "N" ? "NT" : SYM[c.strain]} ${HNAME[c.decl]}`;
+const contractHtml = (c) => `${c.level}${symHtml(c.strain)} <span class="muted">by ${HNAME[c.decl]}</span>`;
+
+function parseContract(text) {
+  const m = text.toUpperCase().trim().match(/^([1-7])\s*(NT|N|S|H|D|C|♠|♥|♦|♣)\s*(?:[-\/ ]|BY)?\s*(NS|EW|N|E|S|W)?$/);
+  if (!m) return null;
+  const strain = { "♠": "S", "♥": "H", "♦": "D", "♣": "C", NT: "N" }[m[2]] || m[2];
+  return { level: +m[1], strain, decl: m[3] || "N" };
+}
+
+// ------------------------------------------------------------------ colour
+const RAMP_LIGHT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"];
+const RAMP_DARK = ["#0e3d7e", "#0f4a96", "#1757ac", "#1b64be", "#2370cd", "#257de0", "#338ced", "#519ced", "#6aabf1", "#84b9f3", "#9dc8f7", "#b6d5f8", "#cce3fd"];
+const darkMode = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+function rampColor(p) {
+  const r = darkMode() ? RAMP_DARK : RAMP_LIGHT;
+  return r[Math.min(r.length - 1, Math.round(p * (r.length - 1)))];
+}
+function inkOn(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  return L > 0.3 ? "#191919" : "#ffffff";
+}
+
+// ------------------------------------------------------------------ rendering
+function render() {
+  renderContracts();
+  renderHist();
+  renderHeat();
+  renderExp();
+}
+
+function renderContracts() {
+  const box = $("clist");
+  const r = st.result, n = r ? r.done : 0;
+  if (!st.focus && st.contracts.length) st.focus = parseContract(st.contracts[0]);
+  box.innerHTML = st.contracts.map((txt, i) => {
+    const c = parseContract(txt);
+    if (!c) return "";
+    const sel = st.focus && c.level === st.focus.level && c.strain === st.focus.strain && c.decl === st.focus.decl;
+    let body = `<div class="ci">no results yet</div>`;
+    if (r && n) {
+      if (!solved(c.strain)) body = `<div class="ci">strain not solved in this run</div>`;
+      else {
+        const row = hrow(c.strain, c.decl);
+        const p = pAtLeast(row, n, c.level + 6);
+        const [lo, hi] = wilson(p, n);
+        const d1 = row[c.level + 5] / n, d2 = pAtLeast(row, n, 0) - p - d1;
+        body = `<div class="p">${fmtPct(p)}</div><div class="ci">95%: ${fmtPct(lo)} – ${fmtPct(hi)}</div>` +
+          `<div class="dn">down 1: ${fmtPct(d1)} · down 2+: ${fmtPct(Math.max(0, d2))}</div>`;
+      }
+    }
+    return `<div class="ct ${sel ? "sel" : ""}" data-i="${i}"><button class="ghost x" data-x="${i}" title="Remove" aria-label="Remove">×</button>` +
+      `<div class="nm">${contractHtml(c)}</div>${body}</div>`;
+  }).join("") || `<div class="empty">Add a contract above.</div>`;
+}
+
+function renderHist() {
+  const r = st.result, f = st.focus;
+  const host = $("hist");
+  if (!r || !r.done || !f) {
+    host.innerHTML = `<div class="empty">${f ? "Results appear here while the run progresses." : "Add or click a contract to see its distribution."}</div>`;
+    $("histStats").innerHTML = ""; $("histTable").innerHTML = "";
+    $("histTitle").textContent = "Trick distribution";
+    return;
+  }
+  $("histTitle").innerHTML = `Trick distribution · ${f.strain === "N" ? "notrump" : symHtml(f.strain)} by ${HNAME[f.decl]}`;
+  if (!solved(f.strain)) { host.innerHTML = `<div class="empty">This strain was not solved in this run.</div>`; $("histStats").innerHTML = ""; return; }
+  const n = r.done, row = hrow(f.strain, f.decl), need = f.level + 6;
+  const share = row.map((c) => c / n);
+  const W = 640, H = 244, ml = 40, mr = 12, mt = 26, mb = 40;
+  const pw = W - ml - mr, ph = H - mt - mb;
+  const maxv = Math.max(...share, 0.01);
+  const step = maxv > 0.4 ? 0.1 : maxv > 0.2 ? 0.05 : maxv > 0.08 ? 0.02 : 0.01;
+  const top = Math.ceil(maxv / step) * step;
+  const y = (v) => mt + ph - (v / top) * ph;
+  const band = pw / 14, bw = Math.min(24, band - 2);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of deals by number of tricks">`;
+  for (let v = 0; v <= top + 1e-9; v += step) {
+    svg += `<line x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/>`;
+    svg += `<text class="lbl" x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  }
+  for (let t = 0; t <= 13; t++) {
+    const x = ml + t * band + (band - bw) / 2;
+    const h = Math.max(0, y(0) - y(share[t]));
+    const fill = t >= need ? "var(--series-1)" : "var(--muted-mark)";
+    if (h > 0.5) {
+      const rr = Math.min(4, h, bw / 2);
+      svg += `<path d="M${x},${y(0)} V${y(0) - h + rr} Q${x},${y(0) - h} ${x + rr},${y(0) - h} H${x + bw - rr} Q${x + bw},${y(0) - h} ${x + bw},${y(0) - h + rr} V${y(0)} Z" fill="${fill}"/>`;
+    }
+    svg += `<rect x="${ml + t * band}" y="${mt}" width="${band}" height="${ph}" fill="transparent" data-t="${t}"/>`;
+    svg += `<text class="lbl" x="${ml + t * band + band / 2}" y="${H - mb + 16}" text-anchor="middle">${t}</text>`;
+  }
+  const xt = ml + need * band;
+  const pm = pAtLeast(row, n, need);
+  svg += `<line x1="${xt}" x2="${xt}" y1="${mt - 6}" y2="${y(0)}" stroke="var(--text-secondary)" stroke-width="1"/>`;
+  const right = xt > ml + pw * 0.55;  // keep the label inside the plot for high levels
+  svg += `<text class="lblp" x="${right ? xt - 6 : xt + 6}" y="${mt - 10}" text-anchor="${right ? "end" : "start"}">${f.level}${f.strain === "N" ? "NT" : SYM[f.strain]} makes (${need}+ tricks): ${fmtPct(pm)}</text>`;
+  svg += `<text class="lbl" x="${ml + pw / 2}" y="${H - 2}" text-anchor="middle">tricks taken by ${HNAME[f.decl]}${f.decl.length === 2 ? " (better declarer on each deal)" : ""}</text>`;
+  svg += `<line x1="${ml}" x2="${W - mr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--text-secondary)" stroke-width="1"/>`;
+  svg += `</svg>`;
+  host.innerHTML = svg;
+  host.querySelectorAll("rect[data-t]").forEach((el) => {
+    const t = +el.dataset.t;
+    el.addEventListener("mousemove", (e) => showTip(e, `<b>${t} tricks</b>: ${fmtPct(share[t])} of deals (${row[t].toLocaleString()})<br>` +
+      `<span class="muted">${t >= need ? (t > need ? `makes with ${t - need} overtrick${t - need > 1 ? "s" : ""}` : "makes exactly") : `down ${need - t}`}</span>`));
+    el.addEventListener("mouseleave", hideTip);
+  });
+  const m = mean(row, n), s = se(row, n);
+  const [lo, hi] = wilson(pm, n);
+  $("histStats").innerHTML = `Expected <b>${m.toFixed(2)}</b> tricks (±${(1.96 * s).toFixed(2)}) · makes <b>${fmtPct(pm)}</b> ` +
+    `<span class="muted">(95% ${fmtPct(lo)}–${fmtPct(hi)})</span> · down 1: ${fmtPct(row[need - 1] / n)} · down 2+: ${fmtPct(Math.max(0, 1 - pm - row[need - 1] / n))}`;
+  $("histTable").innerHTML = `<table class="dist"><tr><th>tricks</th><th>deals</th><th>share</th><th>at least</th></tr>` +
+    row.map((c, t) => `<tr><td>${t}</td><td>${c}</td><td>${fmtPct(c / n)}</td><td>${fmtPct(pAtLeast(row, n, t))}</td></tr>`).join("") + `</table>`;
+}
+
+function renderHeat() {
+  const r = st.result, host = $("heat");
+  if (!r || !r.done) { host.innerHTML = `<div class="empty">No results yet.</div>`; return; }
+  const n = r.done, d = st.heatDecl, cols = ["C", "D", "H", "S", "N"];
+  let html = `<table class="heat"><tr><th></th>${cols.map((s) => `<th>${symHtml(s)}</th>`).join("")}</tr>`;
+  for (let lvl = 7; lvl >= 1; lvl--) {
+    html += `<tr><th>${lvl}</th>`;
+    for (const s of cols) {
+      if (!solved(s)) { html += `<td class="muted">–</td>`; continue; }
+      const p = pAtLeast(hrow(s, d), n, lvl + 6);
+      const bg = p > 0 ? rampColor(p) : "transparent";
+      const ink = p > 0 ? inkOn(bg) : "var(--text-secondary)";
+      const foc = st.focus && st.focus.level === lvl && st.focus.strain === s && st.focus.decl === d;
+      html += `<td class="${foc ? "focus" : ""}" style="background:${bg};color:${ink}" data-l="${lvl}" data-s="${s}">${fmtCell(p)}</td>`;
+    }
+    html += `</tr>`;
+  }
+  html += `</table>`;
+  const grad = (darkMode() ? RAMP_DARK : RAMP_LIGHT).join(",");
+  html += `<div class="scale"><span>0%</span><span class="bar" style="background:linear-gradient(90deg,${grad})"></span><span>100%</span>` +
+    `<span style="margin-left:8px">numbers are % of deals that make, declarer ${HNAME[d]}</span></div>`;
+  host.innerHTML = html;
+  host.querySelectorAll("td[data-l]").forEach((el) => {
+    const c = { level: +el.dataset.l, strain: el.dataset.s, decl: d };
+    el.addEventListener("mousemove", (e) => {
+      const p = pAtLeast(hrow(c.strain, d), n, c.level + 6), [lo, hi] = wilson(p, n);
+      showTip(e, `<b>${contractHtml(c)}</b><br>makes ${fmtPct(p)} · 95% ${fmtPct(lo)}–${fmtPct(hi)}<br><span class="muted">${n.toLocaleString()} deals · click to focus</span>`);
+    });
+    el.addEventListener("mouseleave", hideTip);
+    el.addEventListener("click", () => { st.focus = c; render(); });
+  });
+}
+
+function renderExp() {
+  const r = st.result, host = $("exp");
+  if (!r || !r.done) { host.innerHTML = `<div class="empty">No results yet.</div>`; return; }
+  const n = r.done, decls = ["N", "S", "E", "W", "NS"];
+  let html = `<table class="exp"><tr><th>Strain</th>${decls.map((d) => `<th>${HNAME[d]}</th>`).join("")}</tr>`;
+  for (const s of ["N", "S", "H", "D", "C"]) {
+    if (!solved(s)) continue;
+    html += `<tr><td>${s === "N" ? "NT" : symHtml(s)}</td>` + decls.map((d) => {
+      const row = hrow(s, d);
+      return `<td>${mean(row, n).toFixed(2)}<span class="se">±${(1.96 * se(row, n)).toFixed(2)}</span></td>`;
+    }).join("") + `</tr>`;
+  }
+  host.innerHTML = html + `</table>`;
+}
+
+function showTip(e, html) {
+  const t = $("tip");
+  t.innerHTML = html;
+  t.style.display = "block";
+  const w = t.offsetWidth, h = t.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > window.innerHeight - 8) y = e.clientY - h - 14;
+  t.style.left = x + "px"; t.style.top = y + "px";
+}
+function hideTip() { $("tip").style.display = "none"; }
+
+// ------------------------------------------------------------------ wiring
+function addContract() {
+  const txt = $("ctIn").value.trim();
+  const c = parseContract(txt);
+  if (!c) { $("ctErr").textContent = "try 4S N, 3NT S or 6H NS"; return; }
+  $("ctErr").textContent = "";
+  const norm = `${c.level}${c.strain === "N" ? "NT" : c.strain} ${c.decl}`;
+  if (!st.contracts.some((x) => { const y = parseContract(x); return y && y.level === c.level && y.strain === c.strain && y.decl === c.decl; }))
+    st.contracts.push(norm);
+  store.set("contracts", st.contracts);
+  st.focus = c;
+  $("ctIn").value = "";
+  render();
+  saveForm();
+}
+
+function init() {
+  buildForm();
+  const saved = store.get("form", null);
+  if (saved) loadForm(saved);
+  else { ["KQT987", "AT2", "K4", "A5"].forEach((v, i) => { $("cN" + SUITS[i]).value = v; }); }
+  $("runBtn").addEventListener("click", startRun);
+  $("stopBtn").addEventListener("click", () => { if (st.runId) fetch(`/api/run/${st.runId}/stop`, { method: "POST" }); });
+  $("ctAdd").addEventListener("click", addContract);
+  $("ctIn").addEventListener("keydown", (e) => { if (e.key === "Enter") addContract(); });
+  $("clist").addEventListener("click", (e) => {
+    const x = e.target.closest("[data-x]");
+    if (x) {
+      st.contracts.splice(+x.dataset.x, 1);
+      store.set("contracts", st.contracts);
+      st.focus = null;
+      render();
+      return;
+    }
+    const card = e.target.closest(".ct");
+    if (card) { st.focus = parseContract(st.contracts[+card.dataset.i]); render(); }
+  });
+  $("dlJob").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([buildJob().text.replace(/^# contract /gm, "contract ")], { type: "text/plain" }));
+    a.download = "job.txt";
+    a.click();
+  });
+  $("past").addEventListener("change", (e) => { openPast(e.target.value); });
+  $("label").addEventListener("input", saveForm);
+  $("saveDeals").addEventListener("change", saveForm);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  onChange();
+  render();
+  refreshPast();
+  const m = location.hash.match(/run=(\d{8}-\d{6})/);  // link to a past run: #run=YYYYMMDD-HHMMSS
+  if (m) openPast(m[1]);
+}
+init();
+</script>
+</body>
+</html>

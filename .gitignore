@@ -1,0 +1,12 @@
+# build output: keep only the prebuilt Windows engine, so the UI runs without a compiler
+build/*
+!build/handeval.exe
+bench/*.exe
+runs/
+__pycache__/
+
+# DDS 3.1.1: only the library source (and its licence) is needed to build
+third_party/dds-3.1.1/*
+!third_party/dds-3.1.1/library/
+!third_party/dds-3.1.1/LICENSE
+!third_party/dds-3.1.1/README.md

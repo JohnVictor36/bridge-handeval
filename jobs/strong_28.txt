@@ -1,0 +1,12 @@
+# No cards known.  North holds exactly 28 HCP (1 deal in 54,000); the others share
+# the remaining 12, none with more than 6 (together: 1 deal in 98,000).  The exact
+# sampler draws such deals directly: about 30 ms of setup, then under 0.1 ms per deal.
+hcp N 28 28
+hcp E 0 6
+hcp S 0 6
+hcp W 0 6
+samples 300
+strains SHDCN
+contract 7N N
+contract 6N N
+contract 7N S

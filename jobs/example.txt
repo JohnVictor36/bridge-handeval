@@ -1,0 +1,4 @@
+# Example job: evaluate North's hand, nothing known about the others.
+N KQT987.AT2.K4.A5
+samples 200
+seed 7
